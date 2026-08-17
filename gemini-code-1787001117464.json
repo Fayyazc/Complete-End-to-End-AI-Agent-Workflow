@@ -1,0 +1,261 @@
+{
+  "name": "YouTube Shorts Full Automation Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "1",
+      "name": "Daily Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "sheetName": "Topics",
+        "options": {}
+      },
+      "id": "2",
+      "name": "Get Next Pending Topic",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [380, 300]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an expert viral YouTube Shorts Creator. Create a viral 45-second YouTube Short package for the topic: '{{ $json.Topic }}'.\n\nReturn strict JSON format with keys:\n- title: Viral title including #Shorts (under 60 chars)\n- description: Engaging description with 4-5 relevant viral hashtags (#Shorts #viral #trending)\n- tags: Comma-separated 10 viral tags\n- headline_overlay: 4-word catchy headline to show on video\n- script: High-retention conversational voiceover script (around 90-110 words)\n\nDo not use markdown backticks.",
+        "hasOutputParser": true
+      },
+      "id": "3",
+      "name": "AI Shorts Script & Metadata",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [600, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "options": {
+          "temperature": 0.7
+        }
+      },
+      "id": "4",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [600, 520]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.text || $json.output || JSON.stringify($json);\nlet parsed = {};\ntry {\n  const cleanText = raw.replace(/```json/g, '').replace(/```/g, '').trim();\n  parsed = JSON.parse(cleanText);\n} catch (e) {\n  parsed = {\n    title: ($('Get Next Pending Topic').first().json.Topic || 'Amazing Fact') + ' #Shorts',\n    description: raw + ' #Shorts #viral',\n    script: raw,\n    headline_overlay: $('Get Next Pending Topic').first().json.Topic || 'Watch This',\n    tags: 'shorts, viral, youtube automation, ai'\n  };\n}\n\nreturn {\n  topic: $('Get Next Pending Topic').first().json.Topic,\n  rowNumber: $('Get Next Pending Topic').first().json.row_number,\n  title: parsed.title,\n  description: parsed.description,\n  tags: typeof parsed.tags === 'string' ? parsed.tags : (parsed.tags || []).join(','),\n  script: parsed.script,\n  headline_overlay: parsed.headline_overlay || ''\n};"
+      },
+      "id": "5",
+      "name": "Clean & Parse Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [820, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "={{ $json.script }}"
+            },
+            {
+              "name": "model_id",
+              "value": "eleven_multilingual_v2"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "6",
+      "name": "Generate Voiceover (ElevenLabs)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1040, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.creatomate.com/v1/renders",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"template_id\": \"YOUR_CREATOMATE_TEMPLATE_ID\",\n  \"modifications\": {\n    \"Headline\": \"{{ $('Clean & Parse Data').first().json.headline_overlay }}\",\n    \"Text-1\": \"{{ $('Clean & Parse Data').first().json.script }}\"\n  }\n}",
+        "options": {}
+      },
+      "id": "7",
+      "name": "Render Video (Creatomate API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1260, 300]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Clean & Parse Data').first().json.title }}",
+        "description": "={{ $('Clean & Parse Data').first().json.description }}",
+        "tags": "={{ $('Clean & Parse Data').first().json.tags }}",
+        "categoryId": "24",
+        "privacyStatus": "private"
+      },
+      "id": "8",
+      "name": "Upload to YouTube Shorts",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [1480, 300]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "sheetName": "Topics",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Status": "Uploaded",
+            "Video Title": "={{ $('Clean & Parse Data').first().json.title }}"
+          }
+        }
+      },
+      "id": "9",
+      "name": "Mark Sheet Completed",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1700, 300]
+    }
+  ],
+  "connections": {
+    "Daily Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Next Pending Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Next Pending Topic": {
+      "main": [
+        [
+          {
+            "node": "AI Shorts Script & Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Shorts Script & Metadata",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Shorts Script & Metadata": {
+      "main": [
+        [
+          {
+            "node": "Clean & Parse Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean & Parse Data": {
+      "main": [
+        [
+          {
+            "node": "Generate Voiceover (ElevenLabs)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Voiceover (ElevenLabs)": {
+      "main": [
+        [
+          {
+            "node": "Render Video (Creatomate API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Video (Creatomate API)": {
+      "main": [
+        [
+          {
+            "node": "Upload to YouTube Shorts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to YouTube Shorts": {
+      "main": [
+        [
+          {
+            "node": "Mark Sheet Completed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
