@@ -1,5 +1,7 @@
 name: Codex handoff
 on:
+  issue_comment:
+    types: [created, edited]
   pull_request_review:
     types: [submitted]
   pull_request_review_comment:
@@ -18,7 +20,10 @@ on:
 permissions: {}
 jobs:
   record:
-    if: github.event_name != 'workflow_dispatch' || (inputs.mode == 'TEST' && github.ref_name == github.event.repository.default_branch)
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.mode == 'TEST' && github.ref_name == github.event.repository.default_branch) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.comment.user.login == 'chatgpt-codex-connector[bot]') ||
+      github.event_name == 'pull_request_review' || github.event_name == 'pull_request_review_comment'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -36,7 +41,40 @@ jobs:
           test=e['GITHUB_EVENT_NAME']=='workflow_dispatch'
           def require(ok):
               if not ok: raise SystemExit('Unexpected review, branch or commit. No task written.')
-          if test:
+          summary=e['GITHUB_EVENT_NAME']=='issue_comment'
+          def ignore(reason):
+              print(reason)
+              raise SystemExit(0)
+          if summary:
+              import re
+              issue=event['issue']
+              item=event['comment']
+              if (not issue.get('pull_request') or issue['state']!='open' or
+                  item['user']['login']!='chatgpt-codex-connector[bot]' or item['user']['type']!='Bot'):
+                  ignore('Unrelated comment')
+              # Observed Codex metadata is versioned but may change. Never infer approval.
+              body=item.get('body') or ''
+              if not body.startswith('<!-- codex-pull-request-review-summary -->'):
+                  ignore('Not a Codex summary')
+              match=re.search(r'^<!-- codex-review-state:v1 (\{.*\}) -->\s*$',body,re.M)
+              if not match: ignore('Unrecognized summary format')
+              review=json.loads(match[1])['code_review']
+              if review.get('status')!='completed': ignore('Review not complete')
+              sha=review.get('commit_sha')
+              require(isinstance(sha,str) and re.fullmatch('[0-9a-f]{40}',sha))
+              number=int(issue['number'])
+              if review.get('has_unresolved_findings') is True:
+                  status='CHECK_FINDINGS'
+                  action='Verify current inline findings against the code before proposing a fix.'
+              elif review.get('has_any_findings') is False and review.get('has_unresolved_findings') is False:
+                  status='VERIFY_CHECKS'
+                  action='Check tests and acceptance criteria. Report readiness for owner review. Do not advance.'
+              else:
+                  status='HOLD'
+                  action='Inspect review history and request verification. Do not edit.'
+              ref='refs/heads/ai-tasks'
+              entry=f"## PR {number} / Codex summary {item['id']}\nSource: {sha}\nStatus: {status}\n{item['html_url']}\n\n- [ ] {action}"
+          elif test:
               entry='TEST ONLY. No development action. The relay can publish files.'
               ref='refs/heads/ai-tasks-test'
           else:
@@ -70,7 +108,11 @@ jobs:
                   parents=['-p',old]
                   text=git('show',old+':tasks.md')
               if entry in text: break
-              if not test: require(git('ls-remote','origin','refs/heads/development').split()[0]==sha)
+              if not test:
+                  refs=['refs/heads/development']
+                  if summary: refs.append(f'refs/pull/{number}/head')
+                  heads={line.split()[1]:line.split()[0] for line in git('ls-remote','origin',*refs).splitlines()}
+                  if any(heads.get(key)!=sha for key in refs): ignore('Missing or outdated source')
               blob=git('hash-object','-w','--stdin',data=text+'\n\n'+entry+'\n')
               tree=git('mktree',data='100644 blob '+blob+'\ttasks.md\n')
               commit=git('-c','user.name=Review Relay','-c','user.email=relay@example.invalid','commit-tree',tree,*parents,'-m','Record review event')
