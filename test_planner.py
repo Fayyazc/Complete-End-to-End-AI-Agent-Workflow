@@ -1,5 +1,5 @@
 import unittest
-from planner import plan, unique
+from planner import handoff, plan, unique
 
 
 class PlannerTests(unittest.TestCase):
@@ -51,3 +51,22 @@ class PlannerTests(unittest.TestCase):
     def test_approval_type(self):
         self.tasks[0]["approved"] = "true"
         self.reject({})
+
+    def test_delivery_only(self):
+        self.tasks[0]["id"] = "delivery"
+        self.tasks[1]["requires"] = ["delivery"]
+        result = handoff(plan(self.tasks, {"delivery": {"status": "active"}}))
+        self.assertEqual(result, dict(operation="VERIFY_DELIVERY", task="delivery",
+                                      requires="VERIFY_CHECKS"))
+
+    def test_other_active_cannot_execute(self):
+        self.assertEqual(handoff(plan(self.tasks, {"a": {"status": "active"}}))["operation"], "STOP")
+
+    def test_proposal_is_inert(self):
+        self.assertEqual(handoff(plan(self.tasks, {})),
+                         dict(operation="REQUEST_APPROVAL", task="a"))
+
+    def test_hold_and_idle_stop(self):
+        for state in [{"a": {"status": "failed", "reason": "CI"}}, {}]:
+            tasks = self.tasks if state else []
+            self.assertEqual(handoff(plan(tasks, state))["operation"], "STOP")

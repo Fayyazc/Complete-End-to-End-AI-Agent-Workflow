@@ -68,15 +68,28 @@ def plan(features, state):
                 proposal=ready[0] if mode == "PROPOSE" else None)
 
 
+def handoff(queue):
+    """Map planning state to a fixed read-only worker operation."""
+    mode = queue["mode"]
+    if mode == "ACTIVE" and queue["active"] == ["delivery"]:
+        return dict(operation="VERIFY_DELIVERY", task="delivery", requires="VERIFY_CHECKS")
+    if mode == "PROPOSE":
+        return dict(operation="REQUEST_APPROVAL", task=queue["proposal"])
+    return dict(operation="STOP", reason=mode)
+
+
 if __name__ == "__main__":
     data = [json.loads(Path(p).read_text(encoding="utf8"), object_pairs_hook=unique)
             for p in ("FEATURES.json", "PROJECT_STATE.json")]
-    output = json.dumps(plan(*data), indent=2) + "\n"
-    if sys.argv[1:] == ["--check"]:
-        require(Path("TASK_QUEUE.json").read_text(encoding="utf8") == output,
-                "Stale queue. Run python planner.py and include TASK_QUEUE.json")
-    elif len(sys.argv) == 1:
-        Path("TASK_QUEUE.json").write_text(output, encoding="utf8")
-    else:
+    queue = plan(*data)
+    if sys.argv[1:] not in ([], ["--check"]):
         raise SystemExit("Usage: python planner.py [--check]")
-    print(output)
+    for name, record in [("TASK_QUEUE.json", queue), ("GEMINI_TASK.json", handoff(queue))]:
+        output = json.dumps(record, indent=2) + "\n"
+        path = Path(name)
+        if sys.argv[1:]:
+            require(path.read_text(encoding="utf8") == output,
+                    f"Stale {name}. Run python planner.py and commit both snapshots")
+        else:
+            path.write_text(output, encoding="utf8")
+        print(output)
