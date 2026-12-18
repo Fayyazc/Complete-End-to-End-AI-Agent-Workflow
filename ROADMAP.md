@@ -7,8 +7,8 @@
 
 ## 2. Verify live review delivery (current)
 
-- [ ] Observe an automatic Codex review on a development PR to main. Record PR link and exact head SHA.
-- [ ] Verify the matching review or inline comment appears in tasks.md on ai-tasks. Reactions and ordinary conversation comments do not exercise this path. If no issue is reported, wait for the next real change.
+- [x] Codex automatically reviewed [PR #2](https://github.com/Fayyazc/Complete-End-to-End-AI-Agent-Workflow/pull/2#issuecomment-7814626586) at `5d3be9678afd4aa1e0f9d4fab9c5e8daaa3fa5ff`. The completed summary reported no findings.
+- [ ] After a fresh review, match the open PR number and full development SHA to the entry in `ai-tasks:tasks.md`. A completed Codex summary with no findings should produce `VERIFY_CHECKS`. Verify the checks and acceptance criteria before requesting approval. A reaction or generic comment alone does not count.
 - [ ] Run Gemini once in read-only mode. Confirm the correct PR and findings and verify that unrelated or stale entries are skipped.
 
 ## 3. Verify one repair
