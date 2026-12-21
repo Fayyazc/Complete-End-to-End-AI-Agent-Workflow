@@ -9,7 +9,7 @@
   {
     "id": "repair",
     "title": "Verify one reproducible repair",
-    "approved": false,
+    "approved": true,
     "requires": ["delivery"],
     "criteria": ["reproduction", "passing-tests", "fresh-review"]
   }
