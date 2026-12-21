@@ -68,11 +68,21 @@ def plan(features, state):
                 proposal=ready[0] if mode == "PROPOSE" else None)
 
 
+def next_task(features, state):
+    """Select one dependency-ready task. Never skip a failure or active task."""
+    queue = plan(features, state)
+    if queue["mode"] == "ACTIVE":
+        return queue["active"][0]
+    return queue["proposal"]
+
+
 def handoff(queue):
     """Map planning state to a fixed read-only worker operation."""
     mode = queue["mode"]
     if mode == "ACTIVE" and queue["active"] == ["delivery"]:
         return dict(operation="VERIFY_DELIVERY", task="delivery", requires="VERIFY_CHECKS")
+    if mode == "ACTIVE" and queue["active"] == ["repair"]:
+        return dict(operation="WAIT_FOR_FINDING", task="repair", requires="CHECK_FINDINGS")
     if mode == "PROPOSE":
         return dict(operation="REQUEST_APPROVAL", task=queue["proposal"])
     return dict(operation="STOP", reason=mode)
