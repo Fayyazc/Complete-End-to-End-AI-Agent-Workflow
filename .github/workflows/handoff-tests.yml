@@ -1,0 +1,18 @@
+name: Handoff unit tests
+on:
+  push:
+    branches: [development, main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run isolated routing tests
+        run: python3 -B -m unittest -v handoff_tests.test_routing

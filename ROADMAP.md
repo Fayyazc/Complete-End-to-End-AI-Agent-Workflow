@@ -5,13 +5,15 @@
 - [x] Merge setup PR #1 and verify .github/workflows/relay.yml on main.
 - [x] Verify TEST ONLY in tasks.md on ai-tasks-test. This confirms publication only.
 
-## 2. Verify live review delivery (current)
+## 2. Verify live review delivery (completed)
 
-- [ ] Observe an automatic Codex review on a development PR to main. Record PR link and exact head SHA.
-- [ ] Verify the matching review or inline comment appears in tasks.md on ai-tasks. Reactions and ordinary conversation comments do not exercise this path. If no issue is reported, wait for the next real change.
-- [ ] Run Gemini once in read-only mode. Confirm the correct PR and findings and verify that unrelated or stale entries are skipped.
+- [x] Codex automatically reviewed [PR #2](https://github.com/Fayyazc/Complete-End-to-End-AI-Agent-Workflow/pull/2#issuecomment-7814626586) at `5d3be9678afd4aa1e0f9d4fab9c5e8daaa3fa5ff`. The completed summary reported no findings.
+- [x] After a fresh review, match the open PR number and full development SHA to the entry in `ai-tasks:tasks.md`. A completed Codex summary with no findings should produce `VERIFY_CHECKS`. Verify the checks and acceptance criteria before requesting approval. A reaction or generic comment alone does not count.
+- [x] Run Gemini once in read-only mode. Confirm the correct PR and findings and verify that unrelated or stale entries are skipped.
 
-## 3. Verify one repair
+See [delivery evidence](PROJECT_STATE.json) for PR #3, its reviewed commit, CI runs and the read-only Gemini check.
+
+## 3. Verify one repair (approved, awaiting a reproducible finding)
 
 - [ ] With owner authorization, correct one reproducible defect and run relevant tests. Confirm a new push triggers another review and old findings are not repeated as new work.
 - [ ] Stop on failing checks or three correction attempts. The retry limit is an agent instruction until independently enforced.

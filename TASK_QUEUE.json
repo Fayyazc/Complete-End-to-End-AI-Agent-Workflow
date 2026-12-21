@@ -1,0 +1,9 @@
+{
+  "mode": "PROPOSE",
+  "active": [],
+  "failed": [],
+  "completed": [
+    "delivery"
+  ],
+  "proposal": "repair"
+}
